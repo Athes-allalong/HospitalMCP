@@ -50,6 +50,7 @@ Legend: ✅ full · 🔒 restricted (view and/or record scope) · blank = denied
 | `create_staff_user` | admin |  |  |  |  |  | ✅ |  |
 | `change_staff_role` | admin |  |  |  |  |  | ✅ |  |
 | `deactivate_staff_user` | destructive |  |  |  |  |  | ✅ |  |
+| `set_staff_password` | admin |  |  |  |  |  | ✅ |  |
 | `get_audit_log` | read |  |  |  |  |  | ✅ |  |
 | `update_hospital_info` | write |  |  |  |  |  | ✅ |  |
 | `list_hospitals` | read |  |  |  |  |  |  | ✅ |

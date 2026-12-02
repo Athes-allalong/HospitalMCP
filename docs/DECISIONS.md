@@ -20,6 +20,9 @@ Answers to the plan's "open decisions for week 1" (section 16), plus the choices
 | 14 | Slot grid | 15-minute grid; `new` = 30 min, `followup`/`teleconsult` = 15 min | Overlaps blocked by per-cell locks for doctor **and** patient, plus unique partial indexes. |
 | 15 | Preview-then-commit | All admin and platform tools, book / reschedule / cancel | Contact updates and facility numbers are single-step (low risk), with before/after in the audit log. In the web assistant the confirmation id never reaches the model. |
 | 16 | Time storage | Naive hospital-local time (as the original code) | Deviation from the plan's "store UTC". Inputs with an offset are converted. Switching to UTC is contained in `services/common.py` if needed. |
+| 18 | Gender guardrail | Prompt rule + output check + one model rewrite + deterministic fallback | Raised in team review: the chatbot assumed genders from names. Gendered words are allowed only if the user used them first. |
+| 19 | Public access | `/` is the public chatbot hub; staff sign-in is secondary | Visitors need no account; they get public tools only (see PERMISSIONS.md). |
+| 20 | Offline mode | SQLite file + local passwords (PBKDF2) + Ollama + vendored CSS | Runs with no internet on one laptop; phones on the same Wi-Fi can use it. Same code paths and tests as online (the full suite runs on SQLite too: `TEST_DB=sqlite`). |
 | 17 | MCP SDK version | Works with SDK 2.x (`MCPServer`) and 1.x (`FastMCP`) | Verified end to end on 2.3 over streamable HTTP and stdio. |
 
 ## Not done yet (honest list)

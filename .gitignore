@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# offline data (SQLite database, generated keys)
+data/
+
 # python
 __pycache__/
 *.py[cod]

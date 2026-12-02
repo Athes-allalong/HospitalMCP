@@ -12,6 +12,7 @@ from ..db import DuplicateKeyError
 from ..errors import Codes, HospitalError
 from .admin import AdminService
 from .common import bad, clean, parse_date
+from ..passwords import hash_password, local_auth, temporary_password
 from .pending import Plan, pending_for, two_phase
 
 
@@ -126,6 +127,30 @@ def get_audit_log(ctx, actor: Optional[str] = None, tool: Optional[str] = None, 
     return {"count": len(rows), "entries": clean(rows)}
 
 
+def set_staff_password(ctx, subject: str, confirmation_id: Optional[str] = None) -> dict:
+    """Admin (offline sign-in only): give a staff user a new one-time password, e.g. when they forgot theirs."""
+    authorize(ctx.ident, "set_staff_password")
+    if not local_auth():
+        raise HospitalError(Codes.INVALID_INPUT, "Passwords are managed by the sign-in provider (Auth0), not here.")
+    args = {"subject": subject}
+
+    def prepare() -> Plan:
+        u = ctx.t.staff_users.find_one({"subject": subject})
+        if not u:
+            raise HospitalError(Codes.NOT_FOUND, f"Staff user '{subject}' not found.")
+        summary = {"action": "set_staff_password", "subject": subject, "email": u["email"],
+                   "note": "Their current password stops working. You will see the new one once."}
+
+        def apply():
+            temp = temporary_password()
+            ctx.t.staff_users.update_one({"subject": subject}, {"$set": {"password_hash": hash_password(temp)}})
+            plan.reveal = {"temporary_password": temp, "note": f"New password for {u['email']}. Shown only once."}
+            return None, {"subject": subject, "password": "reset"}
+        plan = Plan(subject, summary, apply)
+        return plan
+    return two_phase(ctx, "set_staff_password", args, confirmation_id, prepare)
+
+
 # --------------------------------------------------------------------------
 # Platform tools: hospitals (tenants). platform_admin only; never a hospital admin.
 # --------------------------------------------------------------------------
@@ -167,13 +192,17 @@ def clean_profile(fields: dict, require_name: bool = False) -> dict:
 
 
 def insert_hospital(raw_db, hospital_id: str, slug: str, profile: dict, admin_email: str, admin_name: str,
-                    created_by: str, now) -> None:
-    """Create a hospital (tenant) and its first admin. Used by the platform tool and by the CLI."""
+                    created_by: str, now) -> Optional[str]:
+    """Create a hospital (tenant) and its first admin. Used by the platform tool and by the CLI.
+    With AUTH_MODE=local, returns the admin's one-time password (otherwise None)."""
+    temp = temporary_password() if local_auth() else None
     raw_db.hospitals.insert_one({"hospital_id": hospital_id, "slug": slug, "active": True, **profile,
                                  "created_by": created_by, "created_at": now})
     raw_db.staff_users.insert_one({"hospital_id": hospital_id, "subject": "ADM-001", "email": admin_email.lower(),
                                    "name": (admin_name or "").strip(), "role": "admin", "department_id": None,
-                                   "active": True, "auth_sub": None, "created_by": created_by, "created_at": now})
+                                   "active": True, "auth_sub": None, "created_by": created_by, "created_at": now,
+                                   **({"password_hash": hash_password(temp)} if temp else {})})
+    return temp
 
 
 def next_hospital_id(raw_db) -> str:
@@ -222,9 +251,13 @@ def create_hospital(ctx, name: str, slug: str, admin_email: str, admin_name: str
                    "first_admin": admin_email.lower()}
 
         def apply():
-            insert_hospital(ctx.raw, hid, slug, profile, admin_email, admin_name, ctx.ident.email, ctx.clock())
+            temp = insert_hospital(ctx.raw, hid, slug, profile, admin_email, admin_name, ctx.ident.email, ctx.clock())
+            if temp:
+                plan.reveal = {"temporary_password": temp,
+                               "note": f"First sign-in password for {admin_email}. Shown only once."}
             return None, summary
-        return Plan(hid, summary, apply)
+        plan = Plan(hid, summary, apply)
+        return plan
 
     return _platform_two_phase(ctx, "create_hospital", args, confirmation_id, prepare)
 

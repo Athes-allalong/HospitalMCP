@@ -75,8 +75,9 @@ class JwtVerifier(SDKTokenVerifier):
 def _request_ctx() -> Ctx:
     db = get_db()
     if settings.mcp_transport == "stdio":
-        if not settings.is_dev or not settings.dev_email:
-            raise HospitalError(Codes.UNAUTHENTICATED, "stdio is for local development: set AUTH_MODE=dev and DEV_EMAIL.")
+        if not settings.local_tokens or not settings.dev_email:
+            raise HospitalError(Codes.UNAUTHENTICATED,
+                                "stdio runs on this computer only: set AUTH_MODE=local (or dev) and DEV_EMAIL.")
         claims = {"sub": f"dev|{settings.dev_email}", settings.email_claim: settings.dev_email}
         return Ctx(db, resolve_identity(db, claims, settings), request_id=uuid.uuid4().hex[:12])
     tok = get_access_token()

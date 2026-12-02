@@ -2,6 +2,7 @@
 
 LLM_MODELS is a comma-separated list of provider:model entries, e.g.
     groq:meta-llama/llama-4-scout-17b-16e-instruct, groq:llama-3.3-70b-versatile, openrouter:openrouter/free
+    ollama:qwen2.5:7b          (offline: a local model through Ollama; no key, no internet)
 
 * Each user turn starts on the next model in the list (round robin), and stays on it for that turn.
 * If a model is rate-limited (429), missing (404) or failing (5xx / timeout), it is put on cooldown and the
@@ -23,9 +24,13 @@ import requests
 
 log = logging.getLogger("hospital-llm")
 
+import os
+
 PROVIDERS = {
     "groq": "https://api.groq.com/openai/v1/chat/completions",
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
+    # offline: a model running on this computer with Ollama (https://ollama.com), no key needed
+    "ollama": os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/") + "/v1/chat/completions",
 }
 
 DEFAULT_MODELS = {
@@ -52,7 +57,9 @@ class Entry:
 
 def send(provider: str, api_key: str, model: str, body: dict, timeout: int = 60) -> Tuple[int, dict, dict]:
     """One HTTP call. Returns (status, headers, json-or-{'text':...}). Patched in tests."""
-    headers = {"Authorization": f"Bearer {api_key}"}
+    headers = {"Authorization": f"Bearer {api_key}"} if provider != "ollama" else {}
+    if provider == "ollama":
+        timeout = max(timeout, 180)   # local models on a laptop CPU can be slow
     if provider == "openrouter":
         headers.update({"HTTP-Referer": "https://github.com/hospital-mcp", "X-Title": "Hospital MCP"})
     r = requests.post(PROVIDERS[provider], headers=headers, json={**body, "model": model}, timeout=timeout)
@@ -72,15 +79,18 @@ class LLMPool:
 
     @classmethod
     def from_settings(cls, s) -> "LLMPool":
-        keys = {"groq": s.groq_api_key, "openrouter": s.openrouter_api_key}
+        keys = {"groq": s.groq_api_key, "openrouter": s.openrouter_api_key, "ollama": "local"}
         raw = [x.strip() for x in (s.llm_models or "").split(",") if x.strip()]
         if not raw:  # sensible defaults for whichever keys are present
             raw = [f"{p}:{m}" for p in ("groq", "openrouter") if keys.get(p) for m in DEFAULT_MODELS[p]]
+            if not raw and os.getenv("OLLAMA_MODEL"):
+                raw = [f"ollama:{os.getenv('OLLAMA_MODEL')}"]
         entries = []
         for item in raw:
             provider, _, model = item.partition(":")
             if provider not in PROVIDERS or not model:
-                raise RuntimeError(f"LLM_MODELS entry '{item}' must look like groq:<model> or openrouter:<model>.")
+                raise RuntimeError(f"LLM_MODELS entry '{item}' must look like groq:<model>, openrouter:<model> "
+                                   "or ollama:<model>.")
             entries.append(Entry(provider, model))
         return cls(entries, keys)
 
@@ -110,7 +120,7 @@ class LLMPool:
                 try:
                     status, headers, data = send(e.provider, self.keys[e.provider], e.model, body)
                 except requests.RequestException as ex:
-                    e.cooldown_until = self.clock() + 30
+                    e.cooldown_until = self.clock() + (10 if e.provider == "ollama" else 30)
                     last_error = f"{e.label}: {type(ex).__name__}"
                     continue
                 if status == 200 and data.get("choices"):

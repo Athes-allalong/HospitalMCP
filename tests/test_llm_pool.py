@@ -70,3 +70,18 @@ def test_entries_without_a_key_are_dropped(settings):
     assert not LLMPool.from_settings(replace(settings, groq_api_key=None, openrouter_api_key=None)).configured
     with pytest.raises(RuntimeError):
         LLMPool.from_settings(replace(settings, groq_api_key="g", llm_models="badformat"))
+
+
+def test_ollama_needs_no_key_and_is_offline(settings, monkeypatch):
+    seen = {}
+
+    def send(p, k, m, b, timeout=60):
+        seen.update(provider=p, model=m)
+        return 200, {}, OK
+    monkeypatch.setattr(llm_mod, "send", send)
+    p = LLMPool.from_settings(replace(settings, groq_api_key=None, openrouter_api_key=None,
+                                      llm_models="ollama:qwen2.5:7b"))
+    assert p.configured
+    p.turn()([], [])
+    assert seen == {"provider": "ollama", "model": "qwen2.5:7b"}
+    assert llm_mod.PROVIDERS["ollama"].startswith("http://localhost:11434")

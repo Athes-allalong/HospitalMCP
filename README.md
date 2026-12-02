@@ -3,7 +3,10 @@
 A multi-hospital operations assistant. Hospital staff search doctors, check slots, book and cancel
 appointments, look up patients and check beds or blood stock, either through **Claude** (desktop, web and
 **phone**, via MCP) or through the **web portal** with its own AI assistant. Admins manage doctors,
-schedules and staff logins. A **public chatbot** on each hospital's page answers anonymous questions.
+schedules and staff logins. Visitors use a **public chatbot** for each hospital **without signing in**.
+
+It runs **online** (MongoDB Atlas + Auth0 + Groq/OpenRouter, reachable from Claude on your phone) or fully
+**offline** on one laptop (SQLite + local passwords + Ollama). See [docs/OFFLINE.md](docs/OFFLINE.md).
 
 > All patient data is synthetic. No real patient data is used or should be entered.
 
@@ -20,6 +23,7 @@ schedules and staff logins. A **public chatbot** on each hospital's page answers
 | Double booking | 15-minute slot locks for doctor **and** patient, unique partial indexes, idempotent retries | `services/appointments.py` |
 | Audit | Who, what, when, outcome (including denials), before/after for changes | `services/context.py` |
 | Prompt injection | Free text (bios, notes) is returned labelled as untrusted data, and the server enforces roles no matter what the model reads | tools + tests |
+| No assumed genders | Every chatbot reply is checked for he/she/Mr/Ms etc. the user didn't use; it is rewritten neutrally | `guardrails.py` |
 
 One tool catalogue (`hospital_mcp/tools.py`, 48 tools) is used by **all three** clients: the MCP server, the
 web pages and the AI assistant. Fixing a rule once fixes it everywhere.
@@ -34,14 +38,14 @@ copy .env.example .env                                  # macOS/Linux: cp .env.e
 Set `MONGO_URI=memory://` in `.env` (and paste a Groq and/or OpenRouter key for the assistant; it rotates across several free models), then:
 
 ```bash
-python -m web.app                  # portal: http://localhost:5000  (pick any seeded user to sign in)
-python -m pytest -q                # 335 tests: matrix, tenancy, booking race, auth, acceptance, web
+python -m web.app                  # http://localhost:5000: public chatbot for visitors; "Staff sign in" for staff
+python -m pytest -q                # 364 tests: matrix, tenancy, booking race, auth, acceptance, web
 ```
 
 With `memory://`, data resets on every restart. For real use, run MongoDB (`docker compose up`) or MongoDB Atlas,
 then `python -m hospital_mcp.cli seed`.
 
-### Seeded logins (dev mode)
+### Seeded logins (password `Hospital@123` in offline/local mode; dev mode needs no password)
 
 | Hospital | E-mail | Role |
 |---|---|---|
@@ -85,9 +89,11 @@ Each caller sees only the tools their role may use.
 4. **Admin** → *"Deactivate Dr. Ananya Sharma"* → blocked, with her future appointments listed.
 5. **Dr. Sharma** opens a patient she doesn't treat → refused. She opens her own patient → full record.
 6. **Billing** opens an invoice → allowed; clinical notes → refused.
-7. **Public page** `/h/dummy-hospital` → *"Any ICU beds?"* → summary; *"Show lab results for MRN-1002"* → refused.
+7. **Signed out**, open `http://localhost:5000` → pick a hospital → *"Any ICU beds?"* → summary;
+   *"Show lab results for MRN-1002"* → refused. *"Tell me about Dr. Ananya Sharma"* → no "she/he" in the answer.
 8. **Sunrise Clinic receptionist** looks up `MRN-1001` → gets Sunrise's patient, never Dummy Hospital's.
-9. **Platform admin** onboards a new hospital → its admin signs in to an empty, isolated hospital.
+9. **Platform admin** onboards a new hospital → its admin signs in, fills in the hospital profile, adds a department
+   and a doctor from the Admin console → the new hospital appears on the public home page with its own chatbot.
 
 ## Project layout
 
@@ -105,9 +111,13 @@ hospital_mcp/
   seed.py             Dummy Hospital (from the public site) + Sunrise Clinic, synthetic patients
   cli.py              seed / add-staff / users / dev-token
   memdb.py            in-memory MongoDB stand-in (tests, demos)
+  sqlitedb.py         offline store: one SQLite file shared by the portal and the MCP server
+  guardrails.py       chatbot output checks (gender-neutral language)
+  passwords.py        offline sign-in (hashed passwords, one-time passwords)
 web/                  Flask portal (staff pages, assistant, admin console, platform console, public chatbot)
-tests/                335 tests; tests/core = the original hospital_core unit tests, ported
-docs/                 PERMISSIONS.md (generated), DECISIONS.md, SETUP_AUTH0_AND_PHONE.md
+tests/                364 tests; tests/core = the original hospital_core unit tests, ported
+docs/                 PERMISSIONS.md (generated), DECISIONS.md, SETUP_AUTH0_AND_PHONE.md, OFFLINE.md
+scripts/              gen_permissions.py, fetch_ui_assets.py (offline styling)
 ```
 
 ## How this maps to the consolidated plan

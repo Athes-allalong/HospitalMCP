@@ -11,6 +11,7 @@ import random
 from datetime import date, datetime, time, timedelta
 from typing import Any, Dict, List, Optional
 
+from .passwords import demo_hash
 from .services.common import DAYS, local_now, to_minor
 from .services.slots import lock_keys
 from .tenancy import TenantDB
@@ -144,6 +145,7 @@ def seed_all(db: Any, today: Optional[date] = None, admin_email: Optional[str] =
     db.staff_users.insert_one({"hospital_id": None, "subject": "PLAT-001", "name": "Platform Owner",
                                "email": (platform_email or "platform@hospital-mcp.dev").lower(),
                                "role": "platform_admin", "department_id": None, "active": True, "auth_sub": None,
+                               "password_hash": demo_hash(),
                                "created_by": "seed", "created_at": datetime.combine(today, time(8))})
     a = seed_dummy_hospital(db, today, admin_email)
     b = seed_sunrise_clinic(db, today)
@@ -154,6 +156,7 @@ def _staff(t: TenantDB, today: date, rows: List[tuple]) -> None:
     for subject, name, email, role, dept in rows:
         t.staff_users.insert_one({"subject": subject, "name": name, "email": email.lower(), "role": role,
                                   "department_id": dept, "active": True, "auth_sub": None, "created_by": "seed",
+                                  "password_hash": demo_hash(),
                                   "created_at": datetime.combine(today, time(8))})
 
 

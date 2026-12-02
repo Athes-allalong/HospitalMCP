@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 from datetime import date, timedelta
+from pathlib import Path
 from functools import wraps
 from typing import Any, Optional
 from urllib.parse import urlencode
@@ -26,6 +27,7 @@ from hospital_mcp.db import get_db
 from hospital_mcp.errors import Codes, HospitalError
 from hospital_mcp.identity import TokenVerifier, authenticate, public_identity
 from hospital_mcp.llm import LLMPool
+from hospital_mcp.passwords import check_strength, hash_password, verify_password
 from hospital_mcp.services.context import Ctx
 from hospital_mcp.tools import REGISTRY, use_ctx
 
@@ -95,9 +97,17 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
     app = Flask(__name__)
     secret = settings.web_secret
     if not secret:
-        if not settings.is_dev:
+        if settings.auth_mode == "auth0":
             raise RuntimeError("Set WEB_SECRET_KEY (a long random string) before running with AUTH_MODE=auth0.")
-        secret = "dev-only-" + secrets.token_hex(16)
+        if settings.auth_mode == "local":   # offline: make one once and keep it, so sign-ins survive restarts
+            from hospital_mcp.config import ROOT
+            key_file = ROOT / "data" / "web_secret.key"
+            key_file.parent.mkdir(exist_ok=True)
+            if not key_file.exists():
+                key_file.write_text(secrets.token_urlsafe(48), encoding="utf-8")
+            secret = key_file.read_text(encoding="utf-8").strip()
+        else:
+            secret = "dev-only-" + secrets.token_hex(16)
     app.config.update(SECRET_KEY=secret, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                       SESSION_COOKIE_SECURE=settings.web_base_url.startswith("https://"),
                       PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
@@ -140,10 +150,19 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
     def can(tool: str) -> bool:
         return getattr(g, "ctx", None) is not None and tool in g.tools
 
+    vendor_dir = Path(app.static_folder) / "vendor"
+    CDN = {"bootstrap.min.css": "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css",
+           "bootstrap.bundle.min.js": "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js",
+           "bootstrap-icons.min.css": "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"}
+
+    def asset(name: str) -> str:
+        """Local copy if scripts/fetch_ui_assets.py has been run (offline), else the CDN."""
+        return url_for("static", filename=f"vendor/{name}") if (vendor_dir / name).exists() else CDN[name]
+
     @app.context_processor
     def inject():
         ident = getattr(g, "ctx", None) and g.ctx.ident
-        return {"csrf_token": csrf_token, "can": can, "me": ident, "hospital": getattr(g, "hospital", None),
+        return {"csrf_token": csrf_token, "can": can, "asset": asset, "me": ident, "hospital": getattr(g, "hospital", None),
                 "auth_mode": settings.auth_mode, "today": (clock() if clock else None)}
 
     @app.before_request
@@ -193,9 +212,72 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
                  "redirect_uri": f"{settings.web_base_url}/callback", "scope": "openid profile email",
                  "audience": settings.auth0_audience, "state": state}
             return redirect(f"https://{settings.auth0_domain}/authorize?{urlencode(q)}")
+        if settings.auth_mode == "local":
+            return render_template("login_local.html")
         users = list(get_database().staff_users.find({"active": True}).sort([("hospital_id", 1), ("role", 1)]))
         hospitals = {h["hospital_id"]: h["name"] for h in get_database().hospitals.find()}
         return render_template("login.html", users=users, hospitals=hospitals)
+
+    failed_logins = TTLStore(ttl_seconds=600)
+
+    def start_session(token: str):
+        nxt = session.get("next", "/")
+        session.clear()   # new session at sign-in (no session fixation)
+        session["token"] = token
+        return redirect(nxt or "/")
+
+    @app.route("/login/local", methods=["POST"])
+    def login_local():
+        """Offline sign-in: e-mail + password checked against the local staff directory."""
+        if settings.auth_mode != "local":
+            abort(404)
+        check_csrf()
+        email = request.form.get("email", "").strip().lower()
+        key = f"{request.remote_addr}|{email}"
+        tries = failed_logins.get(key, 0)
+        if tries >= 5:
+            flash("Too many failed attempts. Wait 10 minutes and try again.", "danger")
+            return redirect(url_for("login"))
+        user = get_database().staff_users.find_one({"email": email}) if email else None
+        if not user or not verify_password(request.form.get("password", ""), user.get("password_hash", "")):
+            failed_logins.set(key, tries + 1)
+            flash("Wrong e-mail or password.", "danger")
+            return redirect(url_for("login"))
+        token = verifier.issue_dev_token(email)
+        try:
+            authenticate(get_database(), verifier, token)   # active account, active hospital
+        except HospitalError as e:
+            flash(e.message, "danger")
+            return redirect(url_for("login"))
+        failed_logins.pop(key)
+        return start_session(token)
+
+    @app.route("/account", methods=["GET", "POST"])
+    @login_required
+    def account():
+        """Change your password (offline sign-in) and get a token for MCP clients."""
+        if request.method == "POST":
+            if settings.auth_mode != "local":
+                abort(404)
+            users = get_database().staff_users
+            me_doc = users.find_one({"email": g.ctx.ident.email})
+            if not verify_password(request.form.get("current", ""), (me_doc or {}).get("password_hash", "")):
+                flash("Your current password is not correct.", "danger")
+            elif request.form.get("new") != request.form.get("repeat"):
+                flash("The new passwords do not match.", "danger")
+            else:
+                try:
+                    check_strength(request.form.get("new", ""))
+                except HospitalError as e:
+                    flash(e.message, "danger")
+                    return redirect(url_for("account"))
+                users.update_one({"email": g.ctx.ident.email},
+                                 {"$set": {"password_hash": hash_password(request.form["new"])}})
+                g.ctx.audit("change_own_password", g.ctx.ident.subject)
+                flash("Password changed.", "success")
+            return redirect(url_for("account"))
+        mcp_token = verifier.issue_dev_token(g.ctx.ident.email, 7 * 24 * 3600) if settings.local_tokens else None
+        return render_template("account.html", mcp_token=mcp_token, mcp_url=f"{settings.mcp_public_url}/mcp")
 
     @app.route("/login/dev", methods=["POST"])
     def login_dev():
@@ -209,10 +291,7 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
         except HospitalError as e:
             flash(e.message, "danger")
             return redirect(url_for("login"))
-        nxt = session.get("next", "/")
-        session.clear()   # new session at sign-in (no session fixation)
-        session["token"] = token
-        return redirect(nxt or "/")
+        return start_session(token)
 
     @app.route("/callback")
     def callback():
@@ -439,6 +518,8 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
             show_error({"error": res["error"], "message": res.get("message", ""), "hint": res.get("hint")})
         else:
             flash(f"{REGISTRY[pending['tool']].title}: done.", "success")
+            if res.get("temporary_password"):
+                flash(f"One-time password: {res['temporary_password']}. {res.get('note', '')}", "warning")
         return redirect(pending["back"])
 
     # ------------------------------------------------------------------ staff assistant
@@ -472,7 +553,7 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
         if not pending:
             return jsonify({"ok": False, "message": "This confirmation expired. Ask again."}), 410
         if (request.get_json(silent=True) or {}).get("decision") != "confirm":
-            msg = "Okay, I did not make that change."
+            msg, secret = "Okay, I did not make that change.", ""
         else:
             res = agent.confirm_pending(g.ctx, pending)
             if res.get("error"):
@@ -480,9 +561,11 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
             r = res.get("result") or {}
             ref = r.get("appointment_id") if isinstance(r, dict) else None
             msg = f"Done: {REGISTRY[pending['tool']].title.lower()}" + (f" (reference {ref})." if ref else ".")
-        history = store.get(f"chat:{sid()}", [])
+            secret = (f" One-time password: {res['temporary_password']} (shown only once)."
+                      if res.get("temporary_password") else "")
+        history = store.get(f"chat:{sid()}", [])   # the password never goes into the history the model sees
         store.set(f"chat:{sid()}", history + [{"role": "assistant", "content": msg}])
-        return jsonify({"ok": True, "message": msg})
+        return jsonify({"ok": True, "message": msg + secret})
 
     @app.route("/api/llm-status")
     @login_required
@@ -567,7 +650,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
     s = get_settings()
     app = create_app(settings=s)
-    host = "0.0.0.0" if not s.is_dev else "127.0.0.1"
+    import os
+    # WEB_HOST=0.0.0.0 lets phones on the same Wi-Fi open the portal (offline LAN use). Never with dev sign-in.
+    host = os.getenv("WEB_HOST") or ("127.0.0.1" if s.is_dev else "0.0.0.0")
+    if s.is_dev and host not in ("127.0.0.1", "localhost"):
+        raise SystemExit("Dev sign-in lets anyone pick any user. Use AUTH_MODE=local to share the portal on a network.")
     app.run(host=host, port=s.web_port, debug=False)
 
 

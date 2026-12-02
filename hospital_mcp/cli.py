@@ -39,7 +39,10 @@ def main(argv=None) -> int:
         h.add_argument(f"--{opt}")
     sub.add_parser("hospitals", help="list hospitals")
     sub.add_parser("users", help="list staff logins")
-    t = sub.add_parser("dev-token", help="print a signed dev token for an e-mail (AUTH_MODE=dev)")
+    pw = sub.add_parser("set-password", help="set a staff user's password (AUTH_MODE=local)")
+    pw.add_argument("email")
+    pw.add_argument("--password", help="omit to be asked (hidden)")
+    t = sub.add_parser("dev-token", help="print a signed token for an e-mail (AUTH_MODE=dev or local)")
     t.add_argument("email")
     t.add_argument("--hours", type=int, default=8)
     args = ap.parse_args(argv)
@@ -63,6 +66,21 @@ def main(argv=None) -> int:
                                    "active": True, "auth_sub": None, "created_by": "cli",
                                    "created_at": datetime.now().replace(microsecond=0)})
         print(f"Added {args.email} as {args.role} at {hid or 'platform'}")
+    elif args.cmd == "set-password":
+        import getpass
+        from .errors import HospitalError
+        from .passwords import check_strength, hash_password
+        if not db.staff_users.find_one({"email": args.email.lower()}):
+            print(f"No staff user {args.email}", file=sys.stderr)
+            return 1
+        password = args.password or getpass.getpass("New password: ")
+        try:
+            check_strength(password)
+        except HospitalError as e:
+            print(e.message, file=sys.stderr)
+            return 1
+        db.staff_users.update_one({"email": args.email.lower()}, {"$set": {"password_hash": hash_password(password)}})
+        print(f"Password set for {args.email}")
     elif args.cmd == "create-hospital":
         from .services.hospital_admin import SLUG_RE, clean_profile, insert_hospital, next_hospital_id
         if not SLUG_RE.match(args.slug) or db.hospitals.find_one({"slug": args.slug}):

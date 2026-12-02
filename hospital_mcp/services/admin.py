@@ -8,13 +8,14 @@ Every method follows the same flow (see AdminService._run):
 Validation runs in both phases, so a commit re-checks the world as it is now.
 """
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple
 
 from ..authz import STAFF_ROLES, authorize
 from ..errors import Codes, HospitalError
 from .common import local_now, to_minor
+from ..passwords import hash_password, local_auth, temporary_password
 from .pending import PendingActions
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -169,6 +170,7 @@ class Plan:
     target: str
     summary: dict
     apply: Callable[[], Tuple[Optional[dict], Optional[dict]]]  # returns (before, after) for the audit log
+    reveal: dict = field(default_factory=dict)  # shown to the caller once, never written to the audit log
 
 
 def _noop_audit(*a, **k):
@@ -200,7 +202,7 @@ class AdminService:
             self.pending.consume(ident, tool, args, confirmation_id)
             before, after = plan.apply()
             self.audit(ident, tool, plan.target, outcome="ok", before=before, after=after)
-            return {"status": "committed", "tool": tool, "target": plan.target, "result": after}
+            return {"status": "committed", "tool": tool, "target": plan.target, "result": after, **plan.reveal}
         except HospitalError as e:
             self.audit(ident, tool, None, outcome="error", error_code=e.code)
             raise
@@ -460,9 +462,15 @@ class AdminService:
                        "department_id": department_id}
 
             def apply():
+                if local_auth():   # offline sign-in: give them a one-time password
+                    temp = temporary_password()
+                    doc["password_hash"] = hash_password(temp)
+                    plan.reveal = {"temporary_password": temp,
+                                   "note": "Give this to the user privately. It is shown only once."}
                 self.repo.insert_staff_user(dict(doc))
                 return None, {k: doc[k] for k in ("subject", "role", "department_id")}
-            return Plan(subject, summary, apply)
+            plan = Plan(subject, summary, apply)
+            return plan
         return self._run(ident, "create_staff_user", args, confirmation_id, prepare)
 
     def _last_admin_guard(self, user: dict) -> None:

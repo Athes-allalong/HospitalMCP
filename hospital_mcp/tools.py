@@ -408,6 +408,13 @@ def deactivate_staff_user(subject: str, confirmation_id: Optional[str] = None) -
     return _admin().deactivate_staff_user(ctx().ident, subject, confirmation_id)
 
 
+@tool("admin", "Reset staff password")
+def set_staff_password(subject: str, confirmation_id: Optional[str] = None) -> dict:
+    """Admin only, offline sign-in (AUTH_MODE=local) only. Give a staff user a new one-time password.
+    Preview first, then confirm; the password is shown once."""
+    return hospital_admin.set_staff_password(ctx(), subject, confirmation_id)
+
+
 @tool("read", "Audit log")
 def get_audit_log(actor: Optional[str] = None, tool: Optional[str] = None, date_from: Optional[str] = None,
                   date_to: Optional[str] = None, outcome: Optional[str] = None, limit: int = 50) -> dict:

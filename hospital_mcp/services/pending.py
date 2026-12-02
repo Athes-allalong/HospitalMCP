@@ -8,7 +8,7 @@ without the id from a preview call, and in the in-app assistant the id never rea
 import hashlib
 import json
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any, Callable, Optional, Protocol, Tuple
 
@@ -78,6 +78,7 @@ class Plan:
     target: str
     summary: dict
     apply: Callable[[], Tuple[Optional[dict], Optional[dict]]]  # returns (before, after) for the audit log
+    reveal: dict = field(default_factory=dict)  # shown to the caller once, never written to the audit log
 
 
 NEXT_STEP = ("Show this preview to the user. Only after they confirm, call the tool again with the same "
@@ -98,7 +99,7 @@ def two_phase(ctx, tool: str, args: dict, confirmation_id: Optional[str], prepar
     pending.consume(ctx.ident, tool, args, confirmation_id)
     before, after = plan.apply()
     ctx.audit(tool, plan.target, outcome="ok", before=before, after=after, args=args)
-    return {"status": "committed", "tool": tool, "target": plan.target, "result": after}
+    return {"status": "committed", "tool": tool, "target": plan.target, "result": after, **plan.reveal}
 
 
 def idempotent(ctx, tool: str, request_id: Optional[str], fn: Callable[[], dict]) -> dict:

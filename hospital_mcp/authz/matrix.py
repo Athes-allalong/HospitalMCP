@@ -109,6 +109,7 @@ MATRIX: Dict[str, Dict[str, Rule]] = {
     "create_staff_user": _all("admin"),
     "change_staff_role": _all("admin"),
     "deactivate_staff_user": _all("admin"),
+    "set_staff_password": _all("admin"),
     "get_audit_log": _all("admin"),
     "update_hospital_info": _all("admin"),
     # ---- platform (multi-tenancy): onboarding hospitals ----

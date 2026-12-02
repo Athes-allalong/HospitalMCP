@@ -4,7 +4,8 @@ Two token sources:
   auth0  RS256 access tokens issued by Auth0 for our API (audience = the MCP URL). Checked for
          signature (JWKS), expiry, issuer and audience. Used by the web app and by Claude's
          remote connector (desktop, web and phone).
-  dev    HS256 tokens signed with DEV_JWT_SECRET. Same checks. For local development and tests only.
+  local  HS256 tokens signed with DEV_JWT_SECRET after an e-mail + password check. Offline use.
+  dev    the same tokens, issued from a pick-a-user page. For development and tests only.
 
 A valid token is not enough: the token's user must map to an ACTIVE row in staff_users, and that
 row's hospital must be active. Role, department and hospital are read from that row on every call,
@@ -75,8 +76,9 @@ class TokenVerifier:
             raise _unauth(f"Invalid token ({type(e).__name__}).")
 
     def issue_dev_token(self, email: str, ttl_seconds: int = 8 * 3600) -> str:
-        if self.s.auth_mode != "dev":
-            raise RuntimeError("Dev tokens are disabled when AUTH_MODE=auth0.")
+        """Sign a token locally (AUTH_MODE=dev or local). In local mode only call this after a password check."""
+        if not self.s.local_tokens:
+            raise RuntimeError("Locally signed tokens are disabled when AUTH_MODE=auth0.")
         now = int(time.time())
         claims = {"sub": f"dev|{email.lower()}", self.s.email_claim: email.lower(), "iss": DEV_ISSUER,
                   "aud": DEV_AUDIENCE, "iat": now, "exp": now + ttl_seconds}

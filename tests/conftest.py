@@ -34,8 +34,13 @@ def clock():
 
 
 @pytest.fixture
-def db():
-    d = MemoryDatabase()
+def db(tmp_path):
+    """In-memory by default. TEST_DB=sqlite runs the same tests on the offline SQLite store."""
+    if os.getenv("TEST_DB") == "sqlite":
+        from hospital_mcp.sqlitedb import SqliteDatabase
+        d = SqliteDatabase(tmp_path / "test.db")
+    else:
+        d = MemoryDatabase()
     ensure_indexes(d)
     seed_all(d, today=TODAY)
     return d

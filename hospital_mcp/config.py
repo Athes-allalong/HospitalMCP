@@ -29,7 +29,8 @@ class Settings:
     mongo_uri: str
     mongo_db: str
     tz: str
-    # auth_mode: "auth0" (real sign-in) or "dev" (local signed tokens, never for deployment)
+    # auth_mode: "auth0" (online sign-in), "local" (offline: e-mail + password, signed local tokens)
+    #            or "dev" (pick-a-user test sign-in, never for real use)
     auth_mode: str
     auth0_domain: Optional[str]
     auth0_audience: Optional[str]          # the API identifier in Auth0 = public URL of the MCP endpoint
@@ -56,13 +57,18 @@ class Settings:
     def is_dev(self) -> bool:
         return self.auth_mode == "dev"
 
+    @property
+    def local_tokens(self) -> bool:
+        """dev and local both sign their own tokens with DEV_JWT_SECRET (no internet needed)."""
+        return self.auth_mode in ("dev", "local")
+
 
 def get_settings() -> Settings:
     load_dotenv()
     e = os.getenv
     auth_mode = e("AUTH_MODE", "dev").lower()
-    if auth_mode not in ("dev", "auth0"):
-        raise RuntimeError("AUTH_MODE must be 'dev' or 'auth0'.")
+    if auth_mode not in ("dev", "local", "auth0"):
+        raise RuntimeError("AUTH_MODE must be 'dev', 'local' or 'auth0'.")
     mcp_public = e("MCP_PUBLIC_URL", f"http://localhost:{e('MCP_PORT', '8000')}").rstrip("/")
     s = Settings(
         mongo_uri=e("MONGO_URI", "mongodb://localhost:27017/?replicaSet=rs0"),
@@ -87,6 +93,9 @@ def get_settings() -> Settings:
         openrouter_api_key=e("OPENROUTER_API_KEY"),
         llm_models=e("LLM_MODELS", ""),
     )
+    if s.auth_mode == "local" and s.dev_jwt_secret.startswith("dev-only-secret"):
+        raise RuntimeError("AUTH_MODE=local needs DEV_JWT_SECRET set to your own long random string "
+                           "(python -c \"import secrets; print(secrets.token_urlsafe(48))\").")
     if s.auth_mode == "auth0" and not s.auth0_domain:
         raise RuntimeError("AUTH_MODE=auth0 needs AUTH0_DOMAIN (and AUTH0_AUDIENCE).")
     return s
