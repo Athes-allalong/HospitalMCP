@@ -8,7 +8,7 @@ Answers to the plan's "open decisions for week 1" (section 16), plus the choices
 | 2 | Multi-tenancy | **Shared database, `hospital_id` on every record** | One deployment serves many hospitals. Enforced by `tenancy.TenantDB` under every tool; the caller's hospital comes from their staff record, never from arguments. Unique indexes start with `hospital_id`. |
 | 3 | Tool names | The plan's (`search_doctors`, `check_availability`) | One set, used by MCP, the web portal and the assistant. |
 | 4 | Client targets | Custom assistant (Groq) **and** Claude remote connector | Claude's connector also covers the mobile app. ChatGPT connectors use the same OAuth flow (untested). |
-| 5 | LLM for the in-app assistant | **Groq** (free) | Anthropic API is optional. The assistant calls the same tool catalogue in-process with the signed-in user's context, so every check still applies. |
+| 5 | LLM for the in-app assistant | **Pool of free models, rotated** (Groq + OpenRouter, `LLM_MODELS`) | Groq's free limits are per model, so rotating multiplies the budget; OpenRouter (`openrouter/free`) is a backup. A rate-limited or retired model is skipped automatically. The assistant calls the same tool catalogue with the signed-in user's context, so every check still applies. |
 | 6 | Web UI | **Kept Flask** (teammate's templates and styling), rebuilt on the service layer | Pages no longer read MongoDB directly; they call the same tools as MCP. |
 | 7 | Patients | Data only, as decided | `patient` role not in the matrix (denied everywhere). Adding it later = one matrix column. |
 | 8 | Break-glass access | Deferred | Small to add on top of `authorize()`; not in core scope. |

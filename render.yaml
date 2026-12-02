@@ -31,3 +31,4 @@ services:
       - { key: WEB_BASE_URL, sync: false }       # e.g. https://hospital-portal.onrender.com
       - { key: WEB_SECRET_KEY, generateValue: true }
       - { key: GROQ_API_KEY, sync: false }
+      - { key: OPENROUTER_API_KEY, sync: false }

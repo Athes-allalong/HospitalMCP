@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from hospital_mcp import agent
+from hospital_mcp import llm as llm_mod
 from tests.conftest import ADMIN, ANANYA, BILLING, NURSE, PLATFORM, RECEPTION, SUN_RECEPTION
 from web.app import create_app
 
@@ -15,7 +15,8 @@ ROLES = {RECEPTION: "receptionist", ADMIN: "admin", ANANYA: "doctor", NURSE: "nu
 
 @pytest.fixture
 def app(db, settings, clock):
-    a = create_app(db=db, settings=replace(settings, groq_api_key="test-key"), clock=clock)
+    a = create_app(db=db, settings=replace(settings, groq_api_key="test-key",
+                                                    llm_models="groq:model-a"), clock=clock)
     a.config["TESTING"] = True
     return a
 
@@ -130,12 +131,14 @@ def test_public_page_and_chatbot(client, monkeypatch):
     assert client.get("/h/no-such-place").status_code == 404
     seen = []
 
-    def fake_groq(key, model, messages, tools, timeout=60):
-        seen.append([t["function"]["name"] for t in tools])
+    def fake_send(provider, key, model, body, timeout=60):
+        seen.append([t["function"]["name"] for t in body.get("tools", [])])
         if len(seen) == 1:
-            return {"content": "", "tool_calls": [{"id": "1", "function": {"name": "get_icu_occupancy", "arguments": "{}"}}]}
-        return {"content": "Yes, 4 ICU beds are available."}
-    monkeypatch.setattr(agent, "call_groq", fake_groq)
+            msg = {"content": "", "tool_calls": [{"id": "1", "function": {"name": "get_icu_occupancy", "arguments": "{}"}}]}
+        else:
+            msg = {"content": "Yes, 4 ICU beds are available."}
+        return 200, {}, {"choices": [{"message": msg}]}
+    monkeypatch.setattr(llm_mod, "send", fake_send)
     r = client.post("/api/public/dummy-hospital/chat", json={"message": "ICU beds?"},
                     headers={"X-CSRF-Token": csrf_of(client)})
     assert r.json["reply"].startswith("Yes")
@@ -148,7 +151,7 @@ def test_staff_assistant_card_flow(client, db, monkeypatch):
         {"content": "", "tool_calls": [{"id": "1", "function": {"name": "book_appointment", "arguments": json.dumps(
             {"mrn": "MRN-1003", "doctor_id": "DOC-CARD-001", "slot_start": "2026-11-17T15:00:00"})}}]},
         {"content": "Please confirm the booking below."}])
-    monkeypatch.setattr(agent, "call_groq", lambda *a, **k: next(steps))
+    monkeypatch.setattr(llm_mod, "send", lambda *a, **k: (200, {}, {"choices": [{"message": next(steps)}]}))
     r = client.post("/api/chat", json={"message": "book it"}, headers={"X-CSRF-Token": csrf}).json
     assert r["card"]["title"] == "Book appointment" and "confirmation_id" not in json.dumps(r)
     done = client.post(f"/api/confirm/{r['card']['id']}", json={"decision": "confirm"},

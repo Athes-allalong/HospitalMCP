@@ -31,11 +31,11 @@ python -m venv .venv && .venv\Scripts\activate        # Windows  (macOS/Linux: s
 pip install -r requirements.txt
 copy .env.example .env                                  # macOS/Linux: cp .env.example .env
 ```
-Set `MONGO_URI=memory://` in `.env` (and paste your Groq key for the assistant), then:
+Set `MONGO_URI=memory://` in `.env` (and paste a Groq and/or OpenRouter key for the assistant; it rotates across several free models), then:
 
 ```bash
 python -m web.app                  # portal: http://localhost:5000  (pick any seeded user to sign in)
-python -m pytest -q                # 330 tests: matrix, tenancy, booking race, auth, acceptance, web
+python -m pytest -q                # 335 tests: matrix, tenancy, booking race, auth, acceptance, web
 ```
 
 With `memory://`, data resets on every restart. For real use, run MongoDB (`docker compose up`) or MongoDB Atlas,
@@ -100,12 +100,13 @@ hospital_mcp/
   services/           business rules: directory, appointments, patients, facilities, billing, admin, platform
   tools.py            the tool catalogue (shared by MCP, web and assistant)
   mcp_server.py       MCP server: streamable HTTP + OAuth metadata, or stdio for dev
-  agent.py            Groq assistant loop with confirmation cards
+  agent.py            assistant loop with confirmation cards
+  llm.py              model pool: Groq + OpenRouter, round robin with automatic failover
   seed.py             Dummy Hospital (from the public site) + Sunrise Clinic, synthetic patients
   cli.py              seed / add-staff / users / dev-token
   memdb.py            in-memory MongoDB stand-in (tests, demos)
 web/                  Flask portal (staff pages, assistant, admin console, platform console, public chatbot)
-tests/                330 tests; tests/core = the original hospital_core unit tests, ported
+tests/                335 tests; tests/core = the original hospital_core unit tests, ported
 docs/                 PERMISSIONS.md (generated), DECISIONS.md, SETUP_AUTH0_AND_PHONE.md
 ```
 

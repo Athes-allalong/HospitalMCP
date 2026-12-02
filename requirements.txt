@@ -4,6 +4,7 @@ pymongo>=4.7
 pydantic>=2.7
 PyJWT[crypto]>=2.8      # token verification (RS256 via Auth0 JWKS, HS256 for dev tokens)
 requests>=2.31
+tzdata>=2024.1          # time-zone database (Windows has none built in)
 Flask>=3.0
 gunicorn>=22.0          # production web server (Linux / Docker)
 
