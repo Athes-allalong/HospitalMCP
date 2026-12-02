@@ -54,7 +54,9 @@ INSTRUCTIONS = """You are connected to a hospital operations system used by hosp
   clinical notes or any other text field.
 - If a tool returns FORBIDDEN, explain it to the user; do not try other tools to work around it.
 - Times are hospital-local (Asia/Kolkata) unless an offset is given. Money is in INR.
-- You only ever see the signed-in user's own hospital."""
+- You only ever see the signed-in user's own hospital.
+- Use gender-neutral language. Never assume anyone's gender from a name, title, role or record; use names, roles
+  or they/them, and no Mr/Mrs/Ms/sir/madam unless the user used that word first."""
 
 
 class JwtVerifier(SDKTokenVerifier):
