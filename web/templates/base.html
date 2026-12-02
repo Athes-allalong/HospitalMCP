@@ -49,14 +49,14 @@
 
   <div id="page-content" class="flex-grow-1 d-flex flex-column">
     <nav class="navbar navbar-light bg-white border-bottom px-4 py-2 shadow-sm">
-      <button class="btn btn-sm btn-outline-secondary d-lg-none" id="sidebarToggle"><i class="bi bi-list"></i></button>
+      {% if me %}<button class="btn btn-sm btn-outline-secondary d-lg-none" id="sidebarToggle"><i class="bi bi-list"></i></button>{% endif %}
       <span class="navbar-text fw-semibold text-dark">{% block page_title %}{% endblock %}</span>
       <span class="ms-auto d-flex gap-2 align-items-center">
-        {% if not me %}<a href="{{ url_for('home') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-hospital me-1"></i>All hospitals</a>
+        {% if not me %}{% if request.endpoint != 'home' %}<a href="{{ url_for('home') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-hospital me-1"></i>All hospitals</a>{% endif %}
         <a href="{{ url_for('login') }}" class="btn btn-sm btn-outline-secondary">Staff sign in</a>{% endif %}
         {% if auth_mode == 'dev' %}<span class="badge bg-warning text-dark" title="Test sign-in: anyone can pick any user">DEV MODE</span>
         {% elif auth_mode == 'local' %}<span class="badge bg-secondary" title="Runs on this computer, no internet needed">OFFLINE</span>{% endif %}
-        <span class="badge bg-info text-dark"><i class="bi bi-clock me-1"></i><span id="clock"></span></span>
+        <span class="badge bg-info text-dark d-none d-md-inline"><i class="bi bi-clock me-1"></i><span id="clock"></span></span>
       </span>
     </nav>
     <div class="px-4 pt-3">
