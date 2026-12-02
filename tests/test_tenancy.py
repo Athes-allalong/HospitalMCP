@@ -79,3 +79,14 @@ def test_suspended_hospital_locks_out_its_staff(db, as_user, settings):
         resolve_identity(db, {"sub": "dev|x", settings.email_claim: SUN_RECEPTION}, settings)
     assert e.value.code == Codes.UNAUTHENTICATED
     as_user(RECEPTION)  # the other hospital is unaffected
+
+
+def test_cli_creates_a_hospital(db, monkeypatch, capsys):
+    from hospital_mcp import cli
+    monkeypatch.setattr(cli, "get_db", lambda: db)
+    assert cli.main(["create-hospital", "--name", "Lake View Hospital", "--slug", "lake-view",
+                     "--admin-email", "admin@lakeview.dev", "--phone", "+91-80-1234"]) == 0
+    h = db.hospitals.find_one({"slug": "lake-view"})
+    assert h["phone"] == "+91-80-1234"
+    assert db.staff_users.find_one({"email": "admin@lakeview.dev"})["hospital_id"] == h["hospital_id"]
+    assert cli.main(["create-hospital", "--name", "Dup", "--slug", "lake-view", "--admin-email", "x@y.dev"]) == 1

@@ -144,15 +144,71 @@ def list_hospitals(ctx) -> dict:
     return {"hospitals": out}
 
 
-def create_hospital(ctx, name: str, slug: str, admin_email: str, admin_name: str,
-                    confirmation_id: Optional[str] = None) -> dict:
+PROFILE_LIMITS = {"name": (3, 100), "tagline": (0, 150), "address": (0, 250), "phone": (0, 40), "email": (0, 100),
+                  "visiting_hours": (0, 120), "emergency": (0, 200), "new_patient_info": (0, 500)}
+
+
+def clean_profile(fields: dict, require_name: bool = False) -> dict:
+    """Validate hospital profile fields (public information shown on the hospital's page and chatbot)."""
+    out = {}
+    unknown = set(fields) - set(PROFILE_LIMITS)
+    if unknown:
+        raise bad(f"Cannot change: {', '.join(sorted(unknown))}. Allowed: {', '.join(PROFILE_LIMITS)}.")
+    for k, v in fields.items():
+        if v is None:
+            continue
+        lo, hi = PROFILE_LIMITS[k]
+        if not isinstance(v, str) or not lo <= len(v.strip()) <= hi:
+            raise bad(f"{k} must be text of {lo}-{hi} characters.")
+        out[k] = v.strip()
+    if require_name and "name" not in out:
+        raise bad("name is required.")
+    return out
+
+
+def insert_hospital(raw_db, hospital_id: str, slug: str, profile: dict, admin_email: str, admin_name: str,
+                    created_by: str, now) -> None:
+    """Create a hospital (tenant) and its first admin. Used by the platform tool and by the CLI."""
+    raw_db.hospitals.insert_one({"hospital_id": hospital_id, "slug": slug, "active": True, **profile,
+                                 "created_by": created_by, "created_at": now})
+    raw_db.staff_users.insert_one({"hospital_id": hospital_id, "subject": "ADM-001", "email": admin_email.lower(),
+                                   "name": (admin_name or "").strip(), "role": "admin", "department_id": None,
+                                   "active": True, "auth_sub": None, "created_by": created_by, "created_at": now})
+
+
+def next_hospital_id(raw_db) -> str:
+    n = raw_db.hospitals.count_documents({}) + 1
+    while raw_db.hospitals.find_one({"hospital_id": f"H{n:03d}"}):
+        n += 1
+    return f"H{n:03d}"
+
+
+def update_hospital_info(ctx, changes: dict) -> dict:
+    """Admin: edit the public profile of their own hospital. Low risk: single step, before/after audited."""
+    authorize(ctx.ident, "update_hospital_info")
+    if not isinstance(changes, dict) or not changes:
+        raise bad("changes must be a non-empty object.")
+    upd = clean_profile(changes)
+    if not upd:
+        raise bad("No fields supplied.")
+    h = ctx.raw.hospitals.find_one({"hospital_id": ctx.ident.hospital_id}) or {}
+    before = {k: h.get(k) for k in upd}
+    ctx.raw.hospitals.update_one({"hospital_id": ctx.ident.hospital_id}, {"$set": upd})
+    ctx.audit("update_hospital_info", ctx.ident.hospital_id, before=before, after=upd)
+    return {"hospital_id": ctx.ident.hospital_id, "updated": upd}
+
+
+def create_hospital(ctx, name: str, slug: str, admin_email: str, admin_name: str, tagline: Optional[str] = None,
+                    address: Optional[str] = None, phone: Optional[str] = None, visiting_hours: Optional[str] = None,
+                    emergency: Optional[str] = None, confirmation_id: Optional[str] = None) -> dict:
     """Creates the tenant and its first admin (bootstrap, plan s.5). The admin then signs in and adds the rest."""
     authorize(ctx.ident, "create_hospital")
-    args = {"name": name, "slug": slug, "admin_email": admin_email, "admin_name": admin_name}
+    args = {"name": name, "slug": slug, "admin_email": admin_email, "admin_name": admin_name, "tagline": tagline,
+            "address": address, "phone": phone, "visiting_hours": visiting_hours, "emergency": emergency}
 
     def prepare() -> Plan:
-        if not isinstance(name, str) or not 3 <= len(name.strip()) <= 100:
-            raise bad("name must be 3-100 characters.")
+        profile = clean_profile({"name": name, "tagline": tagline, "address": address, "phone": phone,
+                                 "visiting_hours": visiting_hours, "emergency": emergency}, require_name=True)
         if not isinstance(slug, str) or not SLUG_RE.match(slug):
             raise bad("slug must be 3-40 lowercase letters, digits or '-', e.g. 'sunrise-clinic'.")
         if not EMAIL_RE.fullmatch(admin_email or ""):
@@ -161,20 +217,12 @@ def create_hospital(ctx, name: str, slug: str, admin_email: str, admin_name: str
             raise HospitalError(Codes.DUPLICATE, f"Slug '{slug}' is taken.")
         if ctx.raw.staff_users.find_one({"email": admin_email.lower()}):
             raise HospitalError(Codes.DUPLICATE, "That e-mail is already registered on the platform.")
-        n = ctx.raw.hospitals.count_documents({}) + 1
-        while ctx.raw.hospitals.find_one({"hospital_id": f"H{n:03d}"}):
-            n += 1
-        hid = f"H{n:03d}"
-        summary = {"action": "create_hospital", "hospital_id": hid, "name": name.strip(), "slug": slug,
+        hid = next_hospital_id(ctx.raw)
+        summary = {"action": "create_hospital", "hospital_id": hid, **profile, "slug": slug,
                    "first_admin": admin_email.lower()}
 
         def apply():
-            ctx.raw.hospitals.insert_one({"hospital_id": hid, "name": name.strip(), "slug": slug, "active": True,
-                                          "created_by": ctx.ident.email, "created_at": ctx.clock()})
-            ctx.raw.staff_users.insert_one({"hospital_id": hid, "subject": "ADM-001", "email": admin_email.lower(),
-                                            "name": admin_name.strip(), "role": "admin", "department_id": None,
-                                            "active": True, "auth_sub": None, "created_by": ctx.ident.email,
-                                            "created_at": ctx.clock()})
+            insert_hospital(ctx.raw, hid, slug, profile, admin_email, admin_name, ctx.ident.email, ctx.clock())
             return None, summary
         return Plan(hid, summary, apply)
 

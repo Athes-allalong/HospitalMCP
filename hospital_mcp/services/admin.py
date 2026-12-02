@@ -362,7 +362,8 @@ class AdminService:
             if self.repo.get_department(department_id):
                 raise HospitalError(Codes.DUPLICATE, f"Department '{department_id}' already exists.")
             doc = {"department_id": department_id, "name": name.strip(), "location": (location or "").strip()[:100],
-                   "head_staff_id": None, "avg_consult_minutes": 15, "created_by": ident.subject}
+                   "kind": "clinical", "services": [], "hours": "", "head_staff_id": None, "head_name": None,
+                   "avg_consult_minutes": 15, "created_by": ident.subject}
             summary = {"action": "create_department", "department_id": department_id, "name": doc["name"],
                        "location": doc["location"]}
 

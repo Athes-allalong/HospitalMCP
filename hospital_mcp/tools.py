@@ -415,6 +415,13 @@ def get_audit_log(actor: Optional[str] = None, tool: Optional[str] = None, date_
     return hospital_admin.get_audit_log(ctx(), actor, tool, date_from, date_to, outcome, limit)
 
 
+@tool("write", "Update hospital information")
+def update_hospital_info(changes: Dict[str, Any]) -> dict:
+    """Admin only. Edit your hospital's public profile: name, tagline, address, phone, email, visiting_hours,
+    emergency, new_patient_info."""
+    return hospital_admin.update_hospital_info(ctx(), changes)
+
+
 # =========================== platform (multi-tenancy) ===========================
 @tool("read", "List hospitals")
 def list_hospitals() -> dict:
@@ -423,10 +430,13 @@ def list_hospitals() -> dict:
 
 
 @tool("admin", "Create hospital")
-def create_hospital(name: str, slug: str, admin_email: str, admin_name: str,
-                    confirmation_id: Optional[str] = None) -> dict:
-    """Platform admin only. Onboard a new hospital and its first admin. Preview first, then confirm."""
-    return hospital_admin.create_hospital(ctx(), name, slug, admin_email, admin_name, confirmation_id)
+def create_hospital(name: str, slug: str, admin_email: str, admin_name: str, tagline: Optional[str] = None,
+                    address: Optional[str] = None, phone: Optional[str] = None, visiting_hours: Optional[str] = None,
+                    emergency: Optional[str] = None, confirmation_id: Optional[str] = None) -> dict:
+    """Platform admin only. Onboard a new hospital and its first admin. slug is the public page address
+    (/h/<slug>). Preview first, then confirm."""
+    return hospital_admin.create_hospital(ctx(), name, slug, admin_email, admin_name, tagline, address, phone,
+                                          visiting_hours, emergency, confirmation_id)
 
 
 @tool("admin", "Activate / suspend hospital")

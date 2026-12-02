@@ -19,8 +19,14 @@
       <input type="hidden" name="csrf" value="{{ csrf_token() }}"/>
       <input class="form-control mb-2" name="name" placeholder="Hospital name" required/>
       <input class="form-control mb-2" name="slug" placeholder="url-slug, e.g. city-care" required pattern="[a-z0-9][a-z0-9-]{1,38}[a-z0-9]"/>
+      <input class="form-control mb-2" name="tagline" placeholder="Tagline (optional)"/>
+      <input class="form-control mb-2" name="address" placeholder="Address (optional)"/>
+      <input class="form-control mb-2" name="phone" placeholder="Phone (optional)"/>
+      <input class="form-control mb-2" name="visiting_hours" placeholder="Visiting hours, e.g. 10 AM to 8 PM (optional)"/>
+      <hr class="my-2"/>
       <input class="form-control mb-2" name="admin_name" placeholder="First admin's name" required/>
       <input class="form-control mb-2" name="admin_email" placeholder="First admin's sign-in e-mail" required/>
-      <button class="btn btn-primary w-100">Preview</button></form></div></div>
+      <button class="btn btn-primary w-100">Preview</button>
+      <div class="small text-muted mt-2">The new hospital starts empty. Its admin signs in and adds departments, doctors and staff from the Admin console.</div></form></div></div>
 </div>
 {% endblock %}

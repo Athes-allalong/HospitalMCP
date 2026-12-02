@@ -110,6 +110,7 @@ MATRIX: Dict[str, Dict[str, Rule]] = {
     "change_staff_role": _all("admin"),
     "deactivate_staff_user": _all("admin"),
     "get_audit_log": _all("admin"),
+    "update_hospital_info": _all("admin"),
     # ---- platform (multi-tenancy): onboarding hospitals ----
     "list_hospitals": _all("platform_admin"),
     "create_hospital": _all("platform_admin"),

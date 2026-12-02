@@ -41,10 +41,15 @@ def csrf_of(client):
         return s["csrf"]
 
 
-def test_anonymous_is_sent_to_sign_in(client):
-    assert client.get("/patients").status_code == 302
-    assert client.get("/").headers["Location"].endswith("/signed-out")
-    assert client.get("/signed-out").status_code == 200
+def test_visitors_get_the_chatbot_without_signing_in(client):
+    home = client.get("/")
+    assert home.status_code == 200
+    page = home.get_data(as_text=True)
+    assert "no sign-in needed" in page and "/h/dummy-hospital" in page and "/h/sunrise-clinic" in page
+    assert client.get("/h/sunrise-clinic").status_code == 200
+    assert client.get("/chat").status_code == 302
+    assert client.get("/patients").status_code == 302          # staff pages still need a login
+    assert client.get("/signed-out").headers["Location"].endswith("/")
 
 
 @pytest.mark.parametrize("email", list(ROLES))
@@ -157,3 +162,39 @@ def test_staff_assistant_card_flow(client, db, monkeypatch):
     done = client.post(f"/api/confirm/{r['card']['id']}", json={"decision": "confirm"},
                        headers={"X-CSRF-Token": csrf}).json
     assert done["ok"] and "reference APT-" in done["message"], done
+
+
+def preview_and_confirm(client, csrf, tool, data):
+    r = client.post(f"/actions/{tool}", data={"csrf": csrf, **data})
+    m = re.search(rb"/actions/confirm/([0-9a-f]+)", r.data)
+    assert m, r.data[:2000]
+    return client.post(f"/actions/confirm/{m.group(1).decode()}", data={"csrf": csrf, "decision": "confirm"},
+                       follow_redirects=True)
+
+
+def test_new_hospital_set_up_entirely_from_the_browser(client, db):
+    csrf = login(client, PLATFORM)
+    preview_and_confirm(client, csrf, "create_hospital", {
+        "name": "City Care Hospital", "slug": "city-care", "admin_email": "admin@citycare.dev", "admin_name": "Asha",
+        "address": "1 MG Road, Bengaluru", "visiting_hours": "9 AM to 9 PM"})
+    assert db.hospitals.find_one({"slug": "city-care"})["address"] == "1 MG Road, Bengaluru"
+    client.get("/logout")
+    csrf = login(client, "admin@citycare.dev")
+    r = client.post("/actions/update_hospital_info", data={"csrf": csrf, "tagline": "Care for everyone"},
+                    follow_redirects=True)
+    assert r.status_code == 200
+    preview_and_confirm(client, csrf, "create_department", {"department_id": "GEN", "name": "General Medicine"})
+    form = {"csrf": csrf, "name": "Dr. Kiran Rao", "staff_id": "DOC-GEN-001", "department_id": "GEN",
+            "specialty": "General Medicine", "consultation_fee_inr": "600", "room": "G-1", "qualifications": "MBBS, MD",
+            "start1": "10:00", "end1": "13:00", "start2": "", "end2": ""}
+    r = client.post("/actions/create_doctor", data={**form, "day": ["mon", "wed"]})
+    pid = re.search(rb"/actions/confirm/([0-9a-f]+)", r.data).group(1).decode()
+    client.post(f"/actions/confirm/{pid}", data={"csrf": csrf, "decision": "confirm"})
+    hid = db.hospitals.find_one({"slug": "city-care"})["hospital_id"]
+    doc = db.doctors.find_one({"staff_id": "DOC-GEN-001", "hospital_id": hid})  # Sunrise has a DOC-GEN-001 too
+    assert doc["schedule"] == {"mon": [["10:00", "13:00"]], "wed": [["10:00", "13:00"]]}
+    assert doc["qualifications"] == ["MBBS", "MD"]
+    client.get("/logout")
+    page = client.get("/").get_data(as_text=True)
+    assert "City Care Hospital" in page and "Care for everyone" in page
+    assert b"General Medicine" in client.get("/h/city-care").data

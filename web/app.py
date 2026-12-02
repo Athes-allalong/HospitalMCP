@@ -34,7 +34,31 @@ log = logging.getLogger("hospital-web")
 # Tools the HTML forms may submit (each still goes through the full authorization path).
 FORM_TOOLS = {"book_appointment", "cancel_appointment", "reschedule_appointment", "register_patient",
               "update_facility_status", "create_staff_user", "change_staff_role", "deactivate_staff_user",
-              "create_hospital", "set_hospital_active", "add_schedule_exception"}
+              "create_hospital", "set_hospital_active", "add_schedule_exception", "create_department",
+              "create_doctor", "update_hospital_info", "set_staff_password"}
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def form_to_args(tool: str, form) -> dict:
+    """Turn an HTML form into tool arguments (the tool still validates everything)."""
+    raw = {k: v.strip() for k, v in form.items() if k not in ("csrf", "next", "day") and v.strip() != ""}
+    if tool == "update_facility_status":
+        fields = {}
+        for k, v in raw.items():
+            if k.startswith("field_"):
+                fields[k[6:]] = (v == "true") if v in ("true", "false") else int(v) if v.lstrip("-").isdigit() else v
+        return {"facility": raw.get("facility"), "fields": fields}
+    if tool == "create_doctor":
+        windows = [[raw.pop(a, ""), raw.pop(b, "")] for a, b in (("start1", "end1"), ("start2", "end2"))]
+        windows = [w for w in windows if w[0] and w[1]]
+        raw["schedule"] = {d: windows for d in form.getlist("day") if d in DAYS} if windows else {}
+        for k in ("qualifications", "languages"):
+            if k in raw:
+                raw[k] = [x.strip() for x in raw[k].split(",") if x.strip()]
+        return raw
+    if tool == "update_hospital_info":
+        return {"changes": raw}
+    return raw
 
 
 class TTLStore:
@@ -227,14 +251,32 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
 
     @app.route("/signed-out")
     def signed_out():
-        hospitals = list(get_database().hospitals.find({"active": True}).sort("name", 1))
-        return render_template("signed_out.html", hospitals=hospitals)
+        flash("You are signed out.", "info")
+        return redirect(url_for("home"))
+
+    @app.route("/chat")
+    def chat_hub():
+        """Short link for visitors: straight to the chatbot (or the hospital list if there are several)."""
+        hs = public_hospitals()
+        if len(hs) == 1:
+            return redirect(url_for("public_page", slug=hs[0]["slug"]))
+        return redirect(url_for("home"))
 
     # ------------------------------------------------------------------ staff pages
+    def public_hospitals() -> list:
+        out = []
+        for h in get_database().hospitals.find({"active": True}).sort("name", 1):
+            hid = h["hospital_id"]
+            depts = get_database().departments.count_documents({"hospital_id": hid, "kind": "clinical"})
+            docs = get_database().doctors.count_documents({"hospital_id": hid, "active": {"$ne": False}})
+            out.append({**{k: h.get(k) for k in ("name", "slug", "tagline", "address", "visiting_hours")},
+                        "departments": depts, "doctors": docs})
+        return out
+
     @app.route("/")
     def home():
-        if g.ctx is None:
-            return redirect(url_for("signed_out"))
+        if g.ctx is None:   # visitors land on the public chatbot hub: no login needed
+            return render_template("public_home.html", hospitals=public_hospitals(), llm_ready=pool.configured)
         if g.ctx.ident.role == "platform_admin":
             return redirect(url_for("platform"))
         cards = {}
@@ -363,13 +405,11 @@ def create_app(db: Any = None, settings=None, clock=None) -> Flask:
         if tool not in FORM_TOOLS or not can(tool):
             abort(403)
         back = request.form.get("next") or request.referrer or "/"
-        raw = {k: v for k, v in request.form.items() if k not in ("csrf", "next") and v != ""}
-        if tool == "update_facility_status":
-            fac = raw.get("facility")
-            fields = {k[6:]: (v == "true" if v in ("true", "false") else int(v))
-                      for k, v in raw.items() if k.startswith("field_") and v.lstrip("-").isdigit() or
-                      (k.startswith("field_") and v in ("true", "false"))}
-            raw = {"facility": fac, "fields": fields}
+        try:
+            raw = form_to_args(tool, request.form)
+        except ValueError:
+            flash("Please check the numbers you entered.", "danger")
+            return redirect(back)
         result = agent.run_tool(g.ctx, tool, raw)
         if result.get("error"):
             show_error({"error": result["error"], "message": result.get("message", ""), "hint": result.get("hint")})
