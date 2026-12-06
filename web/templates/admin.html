@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Admin console{% endblock %}
+{% block page_title %}Admin console · {{ hospital.name }}{% endblock %}
+{% block content %}
+{% set H = hospital or {} %}
+<div class="row g-3 mb-3">
+  <div class="col-xl-4"><div class="card border-0 shadow-sm h-100"><div class="card-header fw-semibold"><i class="bi bi-hospital me-1"></i>Hospital profile (public page & chatbot)</div>
+    <form class="card-body" method="post" action="{{ url_for('action', tool='update_hospital_info') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"/>
+      {% for f, label in [('name','Name'), ('tagline','Tagline'), ('address','Address'), ('phone','Phone'), ('email','E-mail'),
+                          ('visiting_hours','Visiting hours'), ('emergency','Emergency info'), ('new_patient_info','What new patients should bring')] %}
+      <label class="form-label small mb-0">{{ label }}</label>
+      <input class="form-control form-control-sm mb-2" name="{{ f }}" value="{{ H.get(f) or '' }}"/>
+      {% endfor %}
+      <button class="btn btn-sm btn-primary w-100">Save profile</button>
+      <div class="small text-muted mt-1">Public page: <a href="{{ url_for('public_page', slug=H.slug) }}">/h/{{ H.slug }}</a></div>
+    </form></div></div>
+  <div class="col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-header fw-semibold"><i class="bi bi-building-add me-1"></i>Add a department</div>
+    <form class="card-body" method="post" action="{{ url_for('action', tool='create_department') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"/>
+      <input class="form-control form-control-sm mb-2" name="department_id" placeholder="Short code, e.g. CARD" required pattern="[A-Za-z0-9_-]{2,20}"/>
+      <input class="form-control form-control-sm mb-2" name="name" placeholder="Name, e.g. Cardiology" required/>
+      <input class="form-control form-control-sm mb-2" name="location" placeholder="Location, e.g. Block A, Floor 2"/>
+      <button class="btn btn-sm btn-primary w-100">Preview</button>
+      <div class="small text-muted mt-2">Departments: {{ depts|selectattr('kind', 'equalto', 'clinical')|map(attribute='name')|join(', ') or 'none yet' }}</div>
+    </form></div></div>
+  <div class="col-xl-5"><div class="card border-0 shadow-sm h-100"><div class="card-header fw-semibold"><i class="bi bi-person-plus me-1"></i>Add a doctor</div>
+    <form class="card-body" method="post" action="{{ url_for('action', tool='create_doctor') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"/>
+      <div class="row g-2">
+        <div class="col-6"><input class="form-control form-control-sm" name="name" placeholder="Name, e.g. Dr. Kiran Rao" required/></div>
+        <div class="col-6"><input class="form-control form-control-sm" name="staff_id" placeholder="Staff ID, e.g. DOC-CARD-003" required/></div>
+        <div class="col-6"><select class="form-select form-select-sm" name="department_id" required><option value="">Department…</option>
+          {% for d in depts if d.kind == 'clinical' %}<option value="{{ d.department_id }}">{{ d.name }}</option>{% endfor %}</select></div>
+        <div class="col-6"><input class="form-control form-control-sm" name="specialty" placeholder="Specialty" required/></div>
+        <div class="col-4"><input class="form-control form-control-sm" name="consultation_fee_inr" type="number" min="1" placeholder="Fee (INR)" required/></div>
+        <div class="col-4"><input class="form-control form-control-sm" name="room" placeholder="Room" required/></div>
+        <div class="col-4"><input class="form-control form-control-sm" name="experience_years" type="number" min="0" placeholder="Years exp."/></div>
+        <div class="col-6"><input class="form-control form-control-sm" name="qualifications" placeholder="Qualifications, comma separated"/></div>
+        <div class="col-6"><input class="form-control form-control-sm" name="languages" placeholder="Languages, comma separated"/></div>
+        <div class="col-12 small">OPD days:
+          {% for d in ['mon','tue','wed','thu','fri','sat','sun'] %}<label class="ms-2"><input type="checkbox" name="day" value="{{ d }}" {% if d not in ('sat','sun') %}checked{% endif %}/> {{ d|title }}</label>{% endfor %}</div>
+        <div class="col-6 small">Morning <input type="time" step="900" name="start1" value="10:00"/> to <input type="time" step="900" name="end1" value="13:00"/></div>
+        <div class="col-6 small">Afternoon <input type="time" step="900" name="start2" value="14:00"/> to <input type="time" step="900" name="end2" value="17:00"/></div>
+      </div>
+      <button class="btn btn-sm btn-primary w-100 mt-2">Preview</button>
+      <div class="small text-muted mt-1">Times must be on the quarter hour. Clear a window's times to skip it. Then give the doctor a login below (role doctor, staff code = staff ID).</div>
+    </form></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-xxl-8"><div class="card border-0 shadow-sm"><div class="card-header fw-semibold">Staff users</div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0 small">
+      <thead class="table-light"><tr><th>Code</th><th>Name</th><th>E-mail (sign-in)</th><th>Role</th><th>Dept</th><th>Status</th><th></th></tr></thead><tbody>
+      {% for u in users %}
+      <tr class="{{ '' if u.active else 'text-muted' }}"><td class="text-nowrap">{{ u.subject }}</td><td class="text-nowrap">{{ u.name }}</td><td>{{ u.email }}</td>
+        <td>{% if u.active %}<form method="post" action="{{ url_for('action', tool='change_staff_role') }}" class="d-flex gap-1">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}"/><input type="hidden" name="subject" value="{{ u.subject }}"/>
+            <select name="new_role" class="form-select form-select-sm" style="width:auto">{% for r in ['receptionist','nurse','doctor','billing','admin'] %}
+              <option {% if r == u.role %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+            <button class="btn btn-sm btn-outline-secondary py-0">Set</button></form>{% else %}{{ u.role }}{% endif %}</td>
+        <td>{{ u.department_id or '' }}</td><td>{{ 'active' if u.active else 'deactivated' }}</td>
+        <td>{% if u.active %}<form method="post" action="{{ url_for('action', tool='deactivate_staff_user') }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"/><input type="hidden" name="subject" value="{{ u.subject }}"/>
+          <button class="btn btn-sm btn-outline-danger py-0" title="Deactivate"><i class="bi bi-person-x"></i> Off…</button></form>
+          {% if auth_mode == 'local' %}<form method="post" action="{{ url_for('action', tool='set_staff_password') }}" class="mt-1">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"/><input type="hidden" name="subject" value="{{ u.subject }}"/>
+          <button class="btn btn-sm btn-outline-secondary py-0" title="Reset password"><i class="bi bi-key"></i> Reset…</button></form>{% endif %}{% endif %}</td></tr>
+      {% endfor %}</tbody></table></div></div></div>
+  <div class="col-xxl-4"><div class="card border-0 shadow-sm"><div class="card-header fw-semibold">Add a staff user</div>
+    <form class="card-body" method="post" action="{{ url_for('action', tool='create_staff_user') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"/>
+      <input class="form-control form-control-sm mb-2" name="name" placeholder="Full name" required/>
+      <input class="form-control form-control-sm mb-2" name="email" placeholder="Sign-in e-mail" required/>
+      <input class="form-control form-control-sm mb-2" name="subject" placeholder="Staff code, e.g. REC-002 (doctors: staff ID)" required/>
+      <select class="form-select form-select-sm mb-2" name="role">{% for r in ['receptionist','nurse','doctor','billing','admin'] %}<option>{{ r }}</option>{% endfor %}</select>
+      <select class="form-select form-select-sm mb-2" name="department_id"><option value="">No department</option>
+        {% for d in depts %}<option value="{{ d.department_id }}">{{ d.name }}</option>{% endfor %}</select>
+      <button class="btn btn-sm btn-primary w-100">Preview</button>
+      <div class="small text-muted mt-2">{% if auth_mode == 'local' %}After you confirm, a one-time password is shown once; give it to them privately.{% else %}They sign in with this e-mail. The account is linked to their sign-in on first login.{% endif %}</div>
+    </form></div></div>
+  <div class="col-12"><div class="card border-0 shadow-sm"><div class="card-header fw-semibold d-flex justify-content-between">Audit log
+      <form class="d-flex gap-1">{% for k in ['actor', 'tool'] %}<input class="form-control form-control-sm" name="{{ k }}" placeholder="{{ k }}" value="{{ flt[k] or '' }}"/>{% endfor %}
+        <select class="form-select form-select-sm" name="outcome"><option value="">any outcome</option>{% for o in ['ok','denied','error','previewed'] %}<option {% if flt.outcome == o %}selected{% endif %}>{{ o }}</option>{% endfor %}</select>
+        <button class="btn btn-sm btn-outline-primary">Filter</button></form></div>
+    <div class="table-responsive" style="max-height:420px"><table class="table table-sm mb-0 small"><thead class="table-light sticky-top"><tr><th>When</th><th>Who</th><th>Role</th><th>Tool</th><th>Target</th><th>Outcome</th><th>Change</th></tr></thead><tbody>
+      {% for e in log %}<tr><td>{{ e.at|dt }}</td><td>{{ e.actor }}</td><td>{{ e.role }}</td><td>{{ e.tool }}</td><td>{{ e.target or '' }}</td>
+        <td><span class="badge bg-{{ {'ok':'success','denied':'danger','error':'warning','previewed':'secondary'}.get(e.outcome, 'light') }}">{{ e.outcome }}</span> {{ e.error_code or '' }}</td>
+        <td class="text-muted">{% if e.after %}{{ e.after|tojson|truncate(80) }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="7" class="text-muted">No entries.</td></tr>{% endfor %}</tbody></table></div></div></div>
+</div>
+{% endblock %}

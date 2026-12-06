@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Staff sign in{% endblock %}
+{% block page_title %}Staff sign in{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-6 col-lg-4">
+  <div class="card border-0 shadow-sm"><div class="card-body p-4">
+    <div class="text-center mb-3"><i class="bi bi-hospital fs-1 text-info"></i><h5 class="mt-1">Hospital staff</h5></div>
+    <form method="post" action="{{ url_for('login_local') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"/>
+      <label class="form-label small mb-0">E-mail</label>
+      <input class="form-control mb-2" type="email" name="email" autocomplete="username" required autofocus/>
+      <label class="form-label small mb-0">Password</label>
+      <input class="form-control mb-3" type="password" name="password" autocomplete="current-password" required/>
+      <button class="btn btn-primary w-100">Sign in</button>
+    </form>
+    <div class="small text-muted mt-3">Forgot your password? Ask your hospital admin to reset it.
+      Visitors don't need to sign in: <a href="{{ url_for('home') }}">ask a hospital</a>.</div>
+  </div></div>
+</div></div>
+{% endblock %}

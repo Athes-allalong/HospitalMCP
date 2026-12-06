@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}My account{% endblock %}
+{% block page_title %}My account{% endblock %}
+{% block content %}
+<div class="row g-3">
+  {% if auth_mode == 'local' %}
+  <div class="col-lg-4"><div class="card border-0 shadow-sm"><div class="card-header fw-semibold">Change password</div>
+    <form class="card-body" method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"/>
+      <input class="form-control mb-2" type="password" name="current" placeholder="Current password" autocomplete="current-password" required/>
+      <input class="form-control mb-2" type="password" name="new" placeholder="New password (8+ characters, letters and numbers)" autocomplete="new-password" required/>
+      <input class="form-control mb-2" type="password" name="repeat" placeholder="Repeat new password" autocomplete="new-password" required/>
+      <button class="btn btn-primary w-100">Change password</button>
+    </form></div></div>
+  {% endif %}
+  {% if mcp_token %}
+  <div class="col-lg-8"><div class="card border-0 shadow-sm"><div class="card-header fw-semibold">Connect an MCP client as you</div>
+    <div class="card-body small">
+      <p class="mb-2">MCP server address: <code>{{ mcp_url }}</code>. Send this token as <code>Authorization: Bearer &lt;token&gt;</code>.
+        It acts with <strong>your</strong> role and hospital and expires in 7 days. Treat it like a password.</p>
+      <div class="input-group mb-2"><input class="form-control form-control-sm font-monospace" id="tok" value="{{ mcp_token }}" readonly/>
+        <button class="btn btn-sm btn-outline-secondary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('tok').value); this.textContent='Copied'">Copy</button></div>
+      <p class="mb-0 text-muted">MCP Inspector: Transport "Streamable HTTP", URL above, header Authorization = Bearer + token.
+        Claude Desktop on this computer can use the stdio setup in the README instead (no token needed).</p>
+    </div></div></div>
+  {% endif %}
+</div>
+{% endblock %}

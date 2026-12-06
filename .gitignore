@@ -1,0 +1,21 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# offline data (SQLite database, generated keys)
+data/
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
