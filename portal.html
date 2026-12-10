@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hospital MCP Gateway</title>
+  <style>
+    :root {
+      --bg: #0b1117;
+      --panel: #111822;
+      --panel-2: #161f2c;
+      --border: #232f42;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.15);
+      --green: #10b981;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 240px;
+      background: #0d141d;
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.4rem 0.6rem 1rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0.6rem;
+    }
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      color: #fff;
+    }
+    .brand-title { font-weight: 600; font-size: 0.95rem; }
+    .brand-sub { font-size: 0.72rem; color: var(--muted); }
+    .nav-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      padding: 0.65rem 0.6rem 0.25rem;
+    }
+    .nav-item {
+      padding: 0.55rem 0.75rem;
+      border-radius: 7px;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .nav-item:hover, .nav-item.active {
+      background: var(--panel-2);
+      color: var(--text);
+    }
+    .nav-item.active {
+      border-left: 2px solid var(--accent);
+    }
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      height: 58px;
+      border-bottom: 1px solid var(--border);
+      padding: 0 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0d141d;
+    }
+    .crumb { font-size: 0.88rem; color: var(--muted); }
+    .crumb strong { color: var(--text); }
+    .user-pill {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.85rem;
+    }
+    .badge {
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: #93c5fd;
+    }
+    .content {
+      padding: 1.5rem;
+      max-width: 1000px;
+      width: 100%;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    h1 { margin: 0 0 0.35rem; font-size: 1.35rem; }
+    h2 { margin: 0 0 0.85rem; font-size: 1.05rem; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.25rem; }
+    .row { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+    input {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.55rem 0.75rem;
+      flex: 1;
+      min-width: 180px;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      padding: 0.55rem 1rem;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 0.88rem;
+    }
+    button.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+    button.danger { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); padding: 0.3rem 0.65rem; font-size: 0.8rem; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--border); font-size: 0.86rem; }
+    th { color: var(--muted); font-weight: 500; }
+    code { background: var(--bg); padding: 0.15rem 0.4rem; border-radius: 4px; border: 1px solid var(--border); font-size: 0.82rem; }
+    .msg { padding: 0.65rem 0.9rem; border-radius: 7px; margin-bottom: 1rem; display: none; font-size: 0.88rem; }
+    .msg.ok { display: block; background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .msg.err { display: block; background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .section { display: none; }
+    .section.active { display: block; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">+</div>
+      <div>
+        <div class="brand-title">Hospital MCP</div>
+        <div class="brand-sub">Gateway &amp; Portal</div>
+      </div>
+    </div>
+    <div id="patientNav">
+      <div class="nav-label">Operate</div>
+      <div class="nav-item active" onclick="showTab('overview', this)">Doctor Availability</div>
+      <div class="nav-item" onclick="showTab('chat', this)">Assistant Playground</div>
+      <div class="nav-item" onclick="showTab('appointments', this)">My Appointments</div>
+      <div class="nav-label">Configure</div>
+      <div class="nav-item" onclick="showTab('account', this)">Account &amp; Billing</div>
+      <div class="nav-item" onclick="showTab('keys', this)">API Keys</div>
+      <div class="nav-item" onclick="showTab('mcp', this)">MCP URL &amp; Clients</div>
+    </div>
+    <div id="doctorNav" style="display:none;">
+      <div class="nav-label">Doctor Portal</div>
+      <div class="nav-item active" onclick="showTab('doctor-appts', this)">Patient Appointments</div>
+      <div class="nav-item" onclick="showTab('doctor-slots', this)">My Slot Availability</div>
+      <div class="nav-label">Configure</div>
+      <div class="nav-item" onclick="showTab('account', this)">Account</div>
+      <div class="nav-item" onclick="showTab('keys', this)">API Keys</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">Hospital MCP / <strong id="crumbTitle">Doctor Availability</strong></div>
+      <div class="user-pill">
+        <span id="topUser">Not signed in</span>
+      </div>
+    </header>
+
+    <div class="content">
+      <div id="statusMsg" class="msg"></div>
+
+      <div id="tab-overview" class="section active">
+        <h1>Doctor Availability</h1>
+        <p class="sub">Publicly visible before login. Sign in under Account &amp; Billing to book appointments or generate MCP API keys.</p>
+        <div class="card">
+          <table>
+            <thead><tr><th>Doctor</th><th>Department / Specialty</th><th>Status</th></tr></thead>
+            <tbody id="doctorsBody"><tr><td colspan="3">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-chat" class="section">
+        <h1>Assistant Playground</h1>
+        <p class="sub">Ask about doctor availability before logging in, or type <code>book with Dr. Ananya Sharma</code> when logged in.</p>
+        <div class="card">
+          <div id="chatLog" style="max-height:260px;overflow-y:auto;margin-bottom:0.9rem;font-size:0.9rem;line-height:1.5;"></div>
+          <div class="row">
+            <input id="chatInput" type="text" placeholder="Ask about a cardiologist or book an appointment..." />
+            <button onclick="sendChat()">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-appointments" class="section">
+        <h1>My Appointments</h1>
+        <p class="sub">Appointments booked through the Assistant Playground while logged in.</p>
+        <div class="card">
+          <table>
+            <thead><tr><th>Confirmation ID</th><th>Doctor</th><th>Department</th><th>Date &amp; Time</th><th>Status</th></tr></thead>
+            <tbody id="apptsBody"><tr><td colspan="5">Log in to view your appointments.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-doctor-appts" class="section">
+        <h1>Patient Appointments</h1>
+        <p class="sub">View your scheduled appointments with patients.</p>
+        <div class="card">
+          <table>
+            <thead><tr><th>ID</th><th>Doctor</th><th>Slot</th><th>Notes / Patient</th><th>Status</th><th>Payment</th></tr></thead>
+            <tbody id="docApptsBody"><tr><td colspan="6">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-doctor-slots" class="section">
+        <h1>My Slot Availability</h1>
+        <p class="sub">Check 1-hour appointment slots for a given date.</p>
+        <div class="card">
+          <div class="row">
+            <input id="docSlotName" type="text" placeholder="Doctor name (e.g. Dr. Rao)" />
+            <input id="docSlotDate" type="date" />
+            <button onclick="loadDoctorSlots()">Check Slots</button>
+          </div>
+          <table>
+            <thead><tr><th>Time (UTC)</th><th>Status</th></tr></thead>
+            <tbody id="docSlotsBody"><tr><td colspan="2">Enter a doctor name and date, then click Check Slots.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-account" class="section">
+        <h1>Account &amp; Billing</h1>
+        <p class="sub">Sign up (auto-verified locally) or log in to manage your account and appointments.</p>
+        <div class="card">
+          <h2>Sign Up / Log In</h2>
+          <div class="row">
+            <input id="username" type="text" placeholder="Username / Full Name" />
+            <input id="email" type="email" placeholder="Email address" />
+            <input id="password" type="password" placeholder="Password (min 8 chars)" />
+            <select id="role" onchange="document.getElementById('specialization').style.display = this.value === 'patient' ? 'none' : 'inline-block'">
+              <option value="patient">Patient</option>
+              <option value="front_desk">Front desk</option>
+              <option value="nurse">Nurse</option>
+              <option value="doctor">Doctor</option>
+              <option value="billing">Billing</option>
+              <option value="hospital_admin">Hospital admin</option>
+            </select>
+            <input id="specialization" type="text" placeholder="Specialization / Field (e.g. Cardiology)" style="display:none;" />
+          </div>
+          <div class="row">
+            <button onclick="signup()">Sign Up</button>
+            <button class="secondary" onclick="login()">Log In</button>
+          </div>
+        </div>
+        <div class="card" id="profileCard" style="display:none;">
+          <h2>Account</h2>
+          <p>Email: <strong id="userEmail"></strong> | Role: <strong id="userRole"></strong> | Verified: <strong id="userVerified"></strong></p>
+          <div class="row">
+            <button class="secondary" onclick="logout()">Log Out</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-keys" class="section">
+        <h1>API Keys</h1>
+        <p class="sub">Create personal <code>sk_live_...</code> keys to authenticate MCP clients.</p>
+        <div class="card">
+          <div class="row">
+            <input id="keyName" type="text" placeholder="Key name (e.g. cursor-local)" value="default" />
+            <button onclick="createKey()">Create API Key</button>
+          </div>
+          <div id="newKeyBox" class="msg"></div>
+          <table>
+            <thead><tr><th>Name</th><th>Prefix</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="keysBody"><tr><td colspan="4">Log in to manage API keys.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-mcp" class="section">
+        <h1>MCP URL &amp; Clients</h1>
+        <p class="sub">Connect Claude, Cursor, or any Streamable HTTP MCP client using your API key.</p>
+        <div class="card">
+          <p><strong>Endpoint:</strong> <code>http://localhost:8000/mcp</code></p>
+          <p><strong>Header:</strong> <code>Authorization: Bearer &lt;YOUR_API_KEY&gt;</code></p>
+          <p><strong>API Docs:</strong> <a href="/docs" style="color:#93c5fd;">http://localhost:8000/docs</a></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let token = localStorage.getItem("hmcp_token") || "";
+
+    function showTab(id, el) {
+      document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+      document.getElementById("tab-" + id).classList.add("active");
+      el.classList.add("active");
+      document.getElementById("crumbTitle").textContent = el.textContent.trim();
+      if (id === "appointments") loadAppointments();
+      if (id === "doctor-appts") loadDoctorAppointments();
+      if (id === "doctor-slots") {
+        const d = document.getElementById("docSlotDate");
+        if (d && !d.value) d.value = new Date().toISOString().slice(0, 10);
+      }
+    }
+
+    function showMsg(text, isErr = false) {
+      const el = document.getElementById("statusMsg");
+      el.textContent = text;
+      el.className = "msg " + (isErr ? "err" : "ok");
+    }
+
+    async function api(path, opts = {}) {
+      const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+      if (token) headers["Authorization"] = "Bearer " + token;
+      const res = await fetch(path, { ...opts, headers });
+      const data = res.status === 204 ? null : await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data && data.detail) || res.statusText);
+      return data;
+    }
+
+    async function loadDoctors() {
+      const tbody = document.getElementById("doctorsBody");
+      try {
+        const docs = await api("/public/doctors");
+        tbody.innerHTML = docs.length ? docs.map(d => `
+          <tr>
+            <td>${d.name || "-"}</td>
+            <td>${d.department || d.specialty || "-"}</td>
+            <td>${d.available === false ? "Unavailable" : "Available"}</td>
+          </tr>
+        `).join("") : "<tr><td colspan='3'>No doctors seeded yet.</td></tr>";
+      } catch {
+        tbody.innerHTML = "<tr><td colspan='3'>Unable to load doctors.</td></tr>";
+      }
+    }
+
+    async function sendChat() {
+      const input = document.getElementById("chatInput");
+      const text = input.value.trim();
+      if (!text) return;
+      const log = document.getElementById("chatLog");
+      log.innerHTML += `<div><strong>You:</strong> ${text}</div>`;
+      input.value = "";
+      try {
+        const data = await api("/public/chat", { method: "POST", body: JSON.stringify({ message: text }) });
+        log.innerHTML += `<div style="color:#93c5fd;"><strong>Assistant:</strong> ${data.reply}</div>`;
+        if (token) await loadDashboard();
+      } catch (e) {
+        log.innerHTML += `<div style="color:#fca5a5;"><strong>Error:</strong> ${e.message}</div>`;
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function signup() {
+      try {
+        const data = await api("/auth/signup", {
+          method: "POST",
+          body: JSON.stringify({
+            username: username.value,
+            email: email.value,
+            password: password.value,
+            role: role.value,
+            specialization: role.value === "patient" ? null : (specialization.value || null),
+          }),
+        });
+        showMsg(data.message);
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function login() {
+      try {
+        const data = await api("/auth/login", { method: "POST", body: JSON.stringify({ email: email.value, password: password.value }) });
+        token = data.access_token;
+        localStorage.setItem("hmcp_token", token);
+        showMsg("Logged in.");
+        await loadDashboard();
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    function logout() {
+      token = "";
+      localStorage.removeItem("hmcp_token");
+      document.getElementById("profileCard").style.display = "none";
+      document.getElementById("topUser").textContent = "Not signed in";
+      document.getElementById("patientNav").style.display = "block";
+      document.getElementById("doctorNav").style.display = "none";
+      showMsg("Logged out.");
+    }
+
+    async function loadDashboard() {
+      if (!token) return;
+      try {
+        const me = await api("/auth/me");
+        document.getElementById("profileCard").style.display = "block";
+        document.getElementById("userEmail").textContent = me.email;
+        document.getElementById("userRole").textContent = me.role || "patient";
+        document.getElementById("userVerified").textContent = me.is_email_verified ? "Yes" : "No";
+        document.getElementById("topUser").textContent = me.email;
+        const isDoc = me.role === "doctor";
+        document.getElementById("patientNav").style.display = isDoc ? "none" : "block";
+        document.getElementById("doctorNav").style.display = isDoc ? "block" : "none";
+        if (isDoc) {
+          showTab("doctor-appts", document.querySelector("#doctorNav .nav-item"));
+        }
+        await loadKeys();
+        await loadAppointments();
+      } catch { logout(); }
+    }
+
+    async function loadKeys() {
+      const keys = await api("/auth/api-keys");
+      document.getElementById("keysBody").innerHTML = keys.map(k => `
+        <tr>
+          <td>${k.name}</td>
+          <td><code>${k.key_prefix}...</code></td>
+          <td>${k.is_active ? "Active" : "Revoked"}</td>
+          <td>${k.is_active ? `<button class="danger" onclick="revokeKey('${k.id}')">Revoke</button>` : "-"}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadAppointments() {
+      if (!token) return;
+      try {
+        const appts = await api("/auth/appointments");
+        document.getElementById("apptsBody").innerHTML = appts.length ? appts.map(a => {
+          const pStatus = a.payment_status || "unpaid";
+          const canPay = pStatus !== "paid" && a.status !== "cancelled";
+          const amountInr = a.amount_paise ? (a.amount_paise / 100) : 500;
+          const payCell = pStatus === "paid"
+            ? `<span class="badge">paid</span>`
+            : (canPay ? `<button onclick="payAppointment('${a.appointment_id}')">Pay Now (₹${amountInr})</button>` : "-");
+          return `
+          <tr>
+            <td><code>${a.appointment_id || "-"}</code></td>
+            <td>${a.doctor_name || "-"}</td>
+            <td>${a.department || "-"}</td>
+            <td>${a.slot_start ? new Date(a.slot_start).toLocaleString() : "-"}</td>
+            <td>${a.status || "booked"} (${payCell})</td>
+          </tr>
+        `;
+        }).join("") : "<tr><td colspan='5'>No appointments booked yet.</td></tr>";
+      } catch {}
+    }
+
+    async function payAppointment(appointmentId) {
+      try {
+        const res = await api(`/billing/appointment/${encodeURIComponent(appointmentId)}/pay`, { method: "POST" });
+        window.open(res.short_url, "_blank");
+        showMsg(`Payment link opened for ${appointmentId}.`);
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function loadDoctorAppointments() {
+      if (!token) return;
+      try {
+        const appts = await api("/doctor/appointments");
+        document.getElementById("docApptsBody").innerHTML = appts.length ? appts.map(a => `
+          <tr>
+            <td><code>${a.appointment_id || "-"}</code></td>
+            <td>${a.doctor_name || "-"}</td>
+            <td>${a.slot_start ? new Date(a.slot_start).toLocaleString() : "-"}</td>
+            <td>${a.notes || a.user_id || "-"}</td>
+            <td>${a.status || "booked"}</td>
+            <td><span class="badge">${a.payment_status || "unpaid"}</span></td>
+          </tr>
+        `).join("") : "<tr><td colspan='6'>No patient appointments found.</td></tr>";
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function loadDoctorSlots() {
+      const name = document.getElementById("docSlotName").value.trim();
+      const date = document.getElementById("docSlotDate").value;
+      if (!name) { showMsg("Please enter a doctor name.", true); return; }
+      try {
+        const res = await api(`/public/doctors/${encodeURIComponent(name)}/slots?date=${encodeURIComponent(date)}`);
+        document.getElementById("docSlotsBody").innerHTML = res.slots.map(s => `
+          <tr>
+            <td>${s.start} - ${s.end}</td>
+            <td><span class="badge">${s.available ? "Available" : "Booked"}</span></td>
+          </tr>
+        `).join("");
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function createKey() {
+      try {
+        const data = await api("/auth/api-keys", { method: "POST", body: JSON.stringify({ name: keyName.value || "default" }) });
+        const box = document.getElementById("newKeyBox");
+        box.className = "msg ok";
+        box.innerHTML = `Save this key now (shown once): <code>${data.api_key}</code>`;
+        await loadKeys();
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function revokeKey(id) {
+      try {
+        await api(`/auth/api-keys/${id}`, { method: "DELETE" });
+        await loadKeys();
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    async function upgradePro() {
+      try {
+        const data = await api("/billing/create-link", { method: "POST" });
+        window.open(data.short_url, "_blank");
+        showMsg("Payment link opened in a new tab.");
+      } catch (e) { showMsg(e.message, true); }
+    }
+
+    loadDoctors();
+    loadDashboard();
+  </script>
+</body>
+</html>
